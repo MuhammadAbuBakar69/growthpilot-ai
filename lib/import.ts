@@ -26,17 +26,44 @@ export interface MergeResult {
   identical: number;
 }
 
-const sameSubstance = (a: Profile, b: Profile): boolean =>
-  a.name === b.name &&
-  a.website === b.website &&
-  a.industry === b.industry &&
-  a.description === b.description &&
-  a.audience === b.audience &&
-  a.offer === b.offer &&
-  a.goal === b.goal &&
-  a.monthlyRevenue === b.monthlyRevenue &&
-  JSON.stringify(a.answers ?? {}) === JSON.stringify(b.answers ?? {}) &&
-  JSON.stringify(a.site ?? null) === JSON.stringify(b.site ?? null);
+/** Fields that record where a profile came from, not what it says. */
+const BOOKKEEPING = new Set(["id", "createdAt", "updatedAt", "scoringVersion"]);
+
+/** Stable JSON: object keys sorted at every depth, so insertion order can never decide equality. */
+const stable = (value: unknown): string => {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  const entries = Object.keys(record)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stable(record[key])}`);
+  return `{${entries.join(",")}}`;
+};
+
+/**
+ * Everything the owner can see, and nothing about the record's bookkeeping.
+ *
+ * This list used to be written by hand and had drifted from the profile: `channels` was never compared,
+ * so a file whose only difference was the channels it selected was reported "already identical" and
+ * dropped, which is the silent loss this module exists to prevent. Answers were compared as raw JSON, so
+ * two identical records whose answer keys were inserted in a different order looked different and the
+ * import created a pointless copy. Comparing every field except bookkeeping means a field added to the
+ * profile later is included by default instead of being silently ignored.
+ */
+const substanceOf = (profile: Profile): string => {
+  const record = profile as unknown as Record<string, unknown>;
+  const fields: Record<string, unknown> = {};
+  for (const key of Object.keys(record).sort()) {
+    if (BOOKKEEPING.has(key)) continue;
+    const value = record[key];
+    if (value === undefined) continue;
+    // Channels are a set: order carries no meaning, so it must not decide equality.
+    fields[key] = key === "channels" && Array.isArray(value) ? [...value].sort() : value;
+  }
+  return stable(fields);
+};
+
+const sameSubstance = (a: Profile, b: Profile): boolean => substanceOf(a) === substanceOf(b);
 
 const IMPORTED_SUFFIX = " (imported)";
 

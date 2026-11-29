@@ -78,6 +78,16 @@ importing an already imported copy used to stack the suffix into `Studio (import
 (imported)`. Three tests in `lib/import.test.ts`, one of which asserts no two writes in a merge share a
 key.
 
+**TD-16 The "identical" check had drifted from the profile (GP-018). RESOLVED.** `sameSubstance` compared a
+hand-written list of fields, and `channels` was not on it, so a file whose only difference was the channels
+the owner had selected was reported "already identical" and dropped: the import kept nothing and said there
+was nothing to keep. Answers were compared as raw JSON, so two identical records whose answer keys were
+inserted in a different order looked different and the import created a pointless copy. Substance is now
+every field except bookkeeping, compared through a stable serialisation with object keys sorted at every
+depth and `channels` treated as the set it is, so a field added to the profile later is included by default
+rather than silently ignored. Four tests in `lib/import.test.ts`; two of them fail against the previous
+comparison.
+
 ## Maintainability
 **TD-14 Unreadable saved data read as an empty store (GP-016). RESOLVED.** `readFallback` swallowed a
 parse error and returned `[]`, so a corrupt store looked exactly like a fresh install: the app showed the

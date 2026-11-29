@@ -130,3 +130,41 @@ describe("a generated copy never takes an id the file already carries", () => {
     expect(new Set(ids).size).toBe(2);
   });
 });
+
+describe("what counts as the same business", () => {
+  it("a difference in the selected channels is a difference, not 'already identical'", () => {
+    const local = profile({ channels: ["instagram"] });
+    const incoming = profile({ channels: ["instagram", "seo", "email"] });
+
+    const result = mergeImport([local], [incoming]);
+
+    // Dropping this record as identical would lose the two channels the owner had just added.
+    expect(result.identical).toBe(0);
+    expect(result.duplicated).toBe(1);
+    expect(result.toWrite[0].channels).toEqual(["instagram", "seo", "email"]);
+  });
+
+  it("answers written in a different key order are the same answers", () => {
+    const local = profile({ answers: { q1: 2, q2: 4 } });
+    const incoming = profile({ answers: { q2: 4, q1: 2 } });
+
+    const result = mergeImport([local], [incoming]);
+
+    // Same answers must not spawn a duplicate copy: the import would be inventing a second business.
+    expect(result.identical).toBe(1);
+    expect(result.toWrite).toHaveLength(0);
+  });
+
+  it("bookkeeping alone never makes a record different", () => {
+    const local = profile({ updatedAt: "2026-01-01T00:00:00.000Z", scoringVersion: 1 });
+    const incoming = profile({ updatedAt: "2026-11-29T00:00:00.000Z", scoringVersion: 2 });
+
+    expect(mergeImport([local], [incoming]).identical).toBe(1);
+  });
+
+  it("still detects a real difference in any field", () => {
+    const local = profile({ audience: "boutique owners" });
+    const incoming = profile({ audience: "boutique owners in Karachi" });
+    expect(mergeImport([local], [incoming]).duplicated).toBe(1);
+  });
+});
