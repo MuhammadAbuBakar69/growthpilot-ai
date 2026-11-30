@@ -132,7 +132,19 @@ export default function Page() {
       const target = profiles.find((p) => p.id === id);
       if (!target) return;
       if (typeof window !== "undefined" && !window.confirm(`Delete “${target.name}” from this device?`)) return;
-      await deleteProfile(id);
+      try {
+        await deleteProfile(id);
+      } catch (error) {
+        setUnsaved(true);
+        setNote({
+          tone: "bad",
+          text:
+            error instanceof Error
+              ? `${target.name} was not deleted: ${error.message}`
+              : `${target.name} was not deleted. This browser refused the change.`,
+        });
+        return;
+      }
       const list = await refresh();
       setActiveId(list[0]?.id ?? null);
       setNote({ tone: "ok", text: `Deleted ${target.name} from this device.` });

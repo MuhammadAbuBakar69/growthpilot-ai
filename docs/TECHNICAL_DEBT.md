@@ -60,6 +60,17 @@ identical substance is skipped, a genuine difference is kept under a fresh id ma
 summary says "the file repeated its id" rather than folding it into the local-collision count. Two tests
 in `lib/import.test.ts`, one of which asserts the two writes never share a key.
 
+**TD-17 Deleting touched one store and lied about the other (GP-019). RESOLVED.** `deleteProfile` removed
+the record from IndexedDB only, so a mirror copy written during an IndexedDB outage survived; the next read
+that fell back to localStorage showed the business the owner had just deleted, which reads as a
+resurrection and makes the app look like it ignores the delete button. Its catch-all also treated every
+failure as "IndexedDB is unavailable", so a transaction that genuinely failed was answered by writing the
+mirror and reporting success while the record stayed in the store the app actually reads, and a refused
+mirror write surfaced as an unhandled rejection with no message at all. The mirror is now cleared first,
+so a refused write aborts before anything is removed, a real transaction failure rejects instead of being
+mistaken for an outage, and the page reports the business as still on the device. Four tests in
+`lib/storage-delete.test.ts`, two of which fail against the previous version.
+
 **TD-13 Finding spread divided by every rule, not every open one. RESOLVED.** `findings` counted the
 rules *defined* for a dimension rather than the ones that fired, while the comment and the contract say
 open findings. A dimension whose other rules did not apply to this business was diluted anyway: on a
@@ -144,4 +155,4 @@ reason instead of being partially imported. Tests in `lib/storage.test.ts`.
    checklist for any change to `DIMENSIONS` or the question weights.
 
 Resolved so far: TD-3 (code half), TD-4, TD-5, TD-6, TD-7, TD-8, TD-9, TD-10, TD-11, TD-12, TD-13,
-TD-14, TD-15, TD-16.
+TD-14, TD-15, TD-16, TD-17.

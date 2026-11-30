@@ -208,18 +208,40 @@ export async function saveProfile(profile: Profile): Promise<void> {
   }
 }
 
+/**
+ * Deleting has to remove the business from *both* stores, and it has to say so when it cannot.
+ *
+ * Two ways the previous version lied. It only touched IndexedDB, so a mirror copy written during an
+ * IndexedDB outage survived; the next read that fell back to localStorage would show the business the
+ * owner had just deleted, looking like a resurrection. And its catch-all treated every failure as
+ * "IndexedDB is unavailable", so a transaction that genuinely failed was answered by writing the mirror
+ * and reporting success while the record stayed in the store the app actually reads.
+ *
+ * Order matters: the mirror is cleared first, so a refused mirror write aborts the delete before anything
+ * is removed, and the owner is told the business is still there rather than being shown an empty list
+ * that fills back in on the next load.
+ */
 export async function deleteProfile(id: string): Promise<void> {
-  try {
-    const db = await openDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch {
-    writeFallback(readFallback().filter((p) => p.id !== id));
+  const mirror = readFallback();
+  if (mirror.some((p) => p.id === id)) {
+    writeFallback(mirror.filter((p) => p.id !== id));
   }
+
+  let db: IDBDatabase;
+  try {
+    db = await openDb();
+  } catch {
+    // No IndexedDB in this browser, so the mirror is the store: if it held the record, the write above
+    // was the delete.
+    return;
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error("delete failed"));
+  });
 }
 
 export function toSnapshot(profiles: Profile[]): Snapshot {
