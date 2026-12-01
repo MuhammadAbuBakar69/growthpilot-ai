@@ -119,6 +119,27 @@ describe("proof that is only a keyword", () => {
     expect(new Map(auditSite(facts).map((s) => [s.id, s])).get("testimonials")?.status).toBe("found");
   });
 
+  it("does not read a hyphen inside a word as an attribution", () => {
+    // "State-of-the-art" contains a hyphen, and a hyphen is not a person. The old test only used a
+    // sentence with no punctuation at all, so the whole class of hyphenated marketing copy slipped
+    // through as attributed evidence.
+    const facts = extractSiteFacts(page('<blockquote>"State-of-the-art kitchens, delivered on time."</blockquote>'));
+    expect(facts.attributedQuotes).toEqual([]);
+    expect(new Map(auditSite(facts).map((s) => [s.id, s])).get("testimonials")?.status).toBe("unclear");
+  });
+
+  it("still accepts a dash used as a separator, spaced or not", () => {
+    const quotes = [
+      '<blockquote>"Nine days for 400 uniforms." — Ayesha</blockquote>',
+      '<blockquote>"Nine days for 400 uniforms." —Ayesha</blockquote>',
+      '<blockquote>"Nine days for 400 uniforms." - Ayesha</blockquote>',
+      '<blockquote>Nine days for 400 uniforms.<br>— Ayesha, Pearl Continental</blockquote>',
+    ];
+    for (const quote of quotes) {
+      expect(extractSiteFacts(page(quote)).attributedQuotes).toHaveLength(1);
+    }
+  });
+
   it("rejects a blockquote with no attribution at all", () => {
     const facts = extractSiteFacts(page("<blockquote>Quality is our motto.</blockquote>"));
     expect(new Map(auditSite(facts).map((s) => [s.id, s])).get("testimonials")?.status).toBe("unclear");

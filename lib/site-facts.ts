@@ -41,11 +41,19 @@ const ATTRIBUTION_ROLE =
 
 const RATING_FIGURE = /\b\d(?:[.,]\d)?\s*(?:\/\s*5|out of\s*5|stars?)\b|\brated\s+\d(?:[.,]\d)?/i;
 
+/**
+ * A dash only attributes a quote when it is used as a separator: at the start of a line, or after a space
+ * or closing punctuation, then a name. The previous test was `/[—–-]\s*\S/`, which matched the hyphen
+ * inside "state-of-the-art", so hyphenated marketing copy passed as an attributed testimonial and the
+ * audit confirmed a strong owner claim on the strength of it.
+ */
+const ATTRIBUTION_MARK = /(?:^|[\s.!?"'’”()])[—–]\s*\S|(?:^|[\s.!?"'’”()])-\s+\S/;
+
 const attributedQuotesFrom = (html: string): string[] =>
   [...html.matchAll(/<blockquote\b[\s\S]*?<\/blockquote>/gi)]
     .map((m) => stripTags(m[0]))
     .filter((quote) => quote.length > 0)
-    .filter((quote) => /[—–-]\s*\S/.test(quote) || ATTRIBUTION_ROLE.test(quote))
+    .filter((quote) => ATTRIBUTION_MARK.test(quote) || ATTRIBUTION_ROLE.test(quote))
     .slice(0, 3);
 
 const snippets = (text: string, re: RegExp, limit = 3): string[] => {

@@ -99,6 +99,16 @@ depth and `channels` treated as the set it is, so a field added to the profile l
 rather than silently ignored. Four tests in `lib/import.test.ts`; two of them fail against the previous
 comparison.
 
+**TD-18 A hyphen inside a word counted as an attribution (GP-020). RESOLVED.** The rule that a
+testimonial needs something a reader can check matched `/[—–-]\s*\S/`, so any hyphen followed by a letter
+qualified: a blockquote reading "State-of-the-art kitchens, delivered on time." passed as an attributed
+quote, and because `proofOfTestimonials` treats any attributed quote as strong, the audit reported found
+and the cross-check confirmed an owner's testimonial claim on the strength of marketing copy with no name
+attached. The mark now has to be used as a separator, at the start of a line or after a space or closing
+punctuation, and a plain hyphen also needs a space after it. Spaced and unspaced em dashes, a spaced
+hyphen, and a name on its own line all still count. Two tests in `lib/audit.test.ts`, the first of which
+fails against the previous pattern.
+
 ## Maintainability
 **TD-14 Unreadable saved data read as an empty store (GP-016). RESOLVED.** `readFallback` swallowed a
 parse error and returned `[]`, so a corrupt store looked exactly like a fresh install: the app showed the
@@ -155,4 +165,4 @@ reason instead of being partially imported. Tests in `lib/storage.test.ts`.
    checklist for any change to `DIMENSIONS` or the question weights.
 
 Resolved so far: TD-3 (code half), TD-4, TD-5, TD-6, TD-7, TD-8, TD-9, TD-10, TD-11, TD-12, TD-13,
-TD-14, TD-15, TD-16, TD-17.
+TD-14, TD-15, TD-16, TD-17, TD-18.
