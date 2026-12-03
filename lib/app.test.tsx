@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Page from "@/app/page";
@@ -55,6 +55,45 @@ describe("first run", () => {
 
     await user.click(screen.getByRole("button", { name: "Plan" }));
     await waitFor(() => expect(document.querySelectorAll(".stage").length).toBe(3));
+  });
+
+  it("keeps the form and says so when the browser refuses to save the first business", async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+
+    await user.type(await screen.findByPlaceholderText("Stitch Co"), "Stitch Co");
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      const error = new Error("full");
+      error.name = "QuotaExceededError";
+      throw error;
+    });
+
+    try {
+      await user.click(screen.getByRole("button", { name: /start analysis/i }));
+
+      // The failure has to be visible, and the typed work has to survive it.
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toMatch(/storage space/i);
+      expect((screen.getByPlaceholderText("Stitch Co") as HTMLInputElement).value).toBe("Stitch Co");
+      expect(localStorage.getItem("growthpilot.businesses.v1")).toBeNull();
+
+      // And it must stay on the form, not pretend to have opened a business.
+      expect(screen.queryByText(/Answer what you know/i)).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("reports a failed import on the first-run screen instead of writing it to a hidden banner", async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+
+    await screen.findByPlaceholderText("Stitch Co");
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File(["not a snapshot"], "notes.json", { type: "application/json" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/could not import/i);
   });
 
   it("contradicts a claim the pasted page does not support", async () => {

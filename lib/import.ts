@@ -16,6 +16,33 @@ import type { Profile } from "./engine";
  * while the summary reports two additions. A repeat is therefore treated exactly like a local collision.
  */
 
+/**
+ * Read a chosen file as text.
+ *
+ * `Blob.text()` is not universal: older Safari lacks it, and so does the jsdom the tests run in. When it
+ * is missing, awaiting it throws before any of the import's own validation runs, so the failure has to be
+ * a rejected promise the caller can report rather than an exception nobody sees.
+ */
+export function readSnapshotFile(file: File): Promise<string> {
+  if (!file) return Promise.reject(new Error("No file was chosen."));
+  if (typeof file.text === "function") return file.text();
+  if (typeof FileReader === "undefined") {
+    return Promise.reject(new Error("This browser cannot read the chosen file."));
+  }
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.onerror = () => reject(reader.error ?? new Error("The file could not be read."));
+    try {
+      reader.readAsText(file);
+    } catch {
+      // Some engines throw synchronously for an input they cannot read (a null handle, a detached file).
+      // Turning that into a rejection keeps one failure path for the caller.
+      reject(new Error("The file could not be read."));
+    }
+  });
+}
+
 export interface MergeResult {
   toWrite: Profile[];
   added: number;

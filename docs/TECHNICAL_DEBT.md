@@ -109,6 +109,18 @@ punctuation, and a plain hyphen also needs a space after it. Spaced and unspaced
 hyphen, and a name on its own line all still count. Two tests in `lib/audit.test.ts`, the first of which
 fails against the previous pattern.
 
+**TD-19 The first business could be lost without a word (GP-021). RESOLVED.** The setup form closed itself
+before awaiting the write, and `create()` had no failure path, so a refused write (quota exhausted, storage
+blocked) rejected into nowhere: the form disappeared, every typed field was discarded and the owner was
+returned to an empty first-run screen with no explanation. The form now stays up until the write resolves,
+shows the reason in place with `role="alert"`, disables the submit while saving, and the page closes the
+form only on success. The same screen had a second silent path: a failed import reported to the workspace
+banner, which is not rendered while the first-run form is up, so "Could not import" was invisible; both now
+go through one reporting path that targets whatever is actually on screen. Reading the chosen file also had
+no fallback, and `Blob.text()` is missing in older Safari (and in jsdom), so the await threw before any
+validation ran and rejected unhandled: `readSnapshotFile` falls back to FileReader and rejects with a
+reason. Four tests, two of them flow tests in `lib/app.test.tsx` that fail against the previous version.
+
 ## Maintainability
 **TD-14 Unreadable saved data read as an empty store (GP-016). RESOLVED.** `readFallback` swallowed a
 parse error and returned `[]`, so a corrupt store looked exactly like a fresh install: the app showed the
@@ -165,4 +177,4 @@ reason instead of being partially imported. Tests in `lib/storage.test.ts`.
    checklist for any change to `DIMENSIONS` or the question weights.
 
 Resolved so far: TD-3 (code half), TD-4, TD-5, TD-6, TD-7, TD-8, TD-9, TD-10, TD-11, TD-12, TD-13,
-TD-14, TD-15, TD-16, TD-17, TD-18.
+TD-14, TD-15, TD-16, TD-17, TD-18, TD-19.

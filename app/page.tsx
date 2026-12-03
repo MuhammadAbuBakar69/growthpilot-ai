@@ -11,7 +11,7 @@ import Roadmap from "@/components/Roadmap";
 import SiteAudit from "@/components/SiteAudit";
 import Setup from "@/components/Setup";
 import Website from "@/components/Website";
-import { describeMerge, mergeImport } from "@/lib/import";
+import { describeMerge, mergeImport, readSnapshotFile } from "@/lib/import";
 import { scoreProfile, type Profile, type SiteFacts } from "@/lib/engine";
 import {
   backupPrompt,
@@ -53,6 +53,7 @@ export default function Page() {
   const [unsaved, setUnsaved] = useState(false);
   const [backup, setBackup] = useState<BackupState>(emptyBackupState);
   const [showNew, setShowNew] = useState(false);
+  const [setupError, setSetupError] = useState<string | null>(null);
   const [recovered, setRecovered] = useState(0);
 
   const refresh = useCallback(async () => {
@@ -81,6 +82,15 @@ export default function Page() {
   const active = useMemo(
     () => profiles.find((p) => p.id === activeId) ?? profiles[0] ?? null,
     [profiles, activeId],
+  );
+
+  /** A failed import on the first-run screen has no workspace banner to land in, so it lands in the form. */
+  const reportFailure = useCallback(
+    (text: string) => {
+      if (active) setNote({ tone: "bad", text });
+      else setSetupError(text);
+    },
+    [active],
   );
 
   const patch = useCallback(
@@ -179,9 +189,19 @@ export default function Page() {
 
   const importFile = useCallback(
     async (file: File) => {
-      const parsed = parseSnapshot(await file.text());
+      setSetupError(null);
+      let text: string;
+      try {
+        text = await readSnapshotFile(file);
+      } catch (error) {
+        reportFailure(
+          `Could not read ${file.name}: ${error instanceof Error ? error.message : "unknown error"}`,
+        );
+        return;
+      }
+      const parsed = parseSnapshot(text);
       if (!parsed.ok) {
-        setNote({ tone: "bad", text: `Could not import: ${parsed.error}` });
+        reportFailure(`Could not import: ${parsed.error}`);
         return;
       }
       // Merge rather than write straight through: an incoming id that already exists locally is never
@@ -192,7 +212,7 @@ export default function Page() {
           await saveProfile(business);
         } catch (error) {
           setUnsaved(true);
-          setNote({ tone: "bad", text: `Import stopped: ${(error as Error).message}` });
+          reportFailure(`Import stopped: ${(error as Error).message}`);
           return;
         }
       }
@@ -202,7 +222,7 @@ export default function Page() {
       setTab("overview");
       setNote({ tone: result.duplicated || result.repeated ? "warn" : "ok", text: describeMerge(result) });
     },
-    [noteChange, refresh],
+    [noteChange, refresh, reportFailure],
   );
 
   const score = active ? scoreProfile(active) : null;
@@ -251,8 +271,21 @@ export default function Page() {
         {showNew || !active ? (
           <Setup
             canCancel={Boolean(active)}
-            onCancel={() => setShowNew(false)}
-            onCreate={async (p) => { setShowNew(false); await create(p); }}
+            error={setupError}
+            onCancel={() => { setShowNew(false); setSetupError(null); }}
+            onCreate={async (p) => {
+              setSetupError(null);
+              try {
+                await create(p);
+                setShowNew(false);
+              } catch (error) {
+                // create() throws when the write was refused. Closing the form first would throw away
+                // every field the owner just filled in and show them an empty first-run screen.
+                setSetupError(
+                  `${error instanceof Error ? error.message : "The browser refused the write."} Nothing was saved: what you typed is still here. Free up space or allow storage for this site, then try again.`,
+                );
+              }
+            }}
             onImport={importFile}
           />
         ) : (

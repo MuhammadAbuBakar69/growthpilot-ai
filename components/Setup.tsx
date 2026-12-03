@@ -16,14 +16,18 @@ const INDUSTRIES = [
 ];
 
 export default function Setup({
-  onCreate, onImport, canCancel = false, onCancel,
+  onCreate, onImport, canCancel = false, onCancel, error = null,
 }: {
-  onCreate: (p: Profile) => void;
+  /** Resolves when the business is actually saved. A rejection means it was not, and the form stays up. */
+  onCreate: (p: Profile) => Promise<void> | void;
   onImport: (file: File) => void;
   canCancel?: boolean;
   onCancel?: () => void;
+  /** Why the last attempt failed, if it did. Shown in place so the typed work is never silently dropped. */
+  error?: string | null;
 }) {
   const [form, setForm] = useState(() => emptyProfile());
+  const [busy, setBusy] = useState(false);
   const set = <K extends keyof Profile>(key: K, value: Profile[K]) => setForm((f) => ({ ...f, [key]: value }));
   const canStart = form.name.trim().length > 1;
 
@@ -39,11 +43,20 @@ export default function Setup({
 
       <form
         className="panel stack"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          if (canStart) onCreate(form);
+          if (!canStart || busy) return;
+          // The form is only unmounted once the write succeeds, so a refused save leaves the typed
+          // answers where they are instead of returning the owner to an empty first-run screen.
+          setBusy(true);
+          try {
+            await onCreate(form);
+          } finally {
+            setBusy(false);
+          }
         }}
       >
+        {error ? <div className="banner bad" role="alert">{error}</div> : null}
         <div className="form-grid two">
           <label className="field">
             <span>Business name</span>
@@ -90,7 +103,9 @@ export default function Setup({
         </div>
 
         <div className="form-actions">
-          <button className="btn btn-primary" type="submit" disabled={!canStart}>Start analysis</button>
+          <button className="btn btn-primary" type="submit" disabled={!canStart || busy}>
+            {busy ? "Saving…" : "Start analysis"}
+          </button>
           <span className="hint">You can change every field later.</span>
           <span className="right" />
           {canCancel ? <button className="btn btn-ghost" type="button" onClick={onCancel}>Cancel</button> : null}
