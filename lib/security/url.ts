@@ -28,7 +28,8 @@ const INTERNAL_SUFFIXES = [
   ".home.arpa", ".corp", ".private", ".localdomain", ".onion",
 ];
 
-const METADATA_HOSTS = ["metadata.google.internal", "metadata", "instance-data", "169.254.169.254", "[fd00:ec2::254]"];
+/** Bare addresses only: callers strip the brackets the URL parser adds around IPv6 literals. */
+const METADATA_HOSTS = ["metadata.google.internal", "metadata", "instance-data", "169.254.169.254", "fd00:ec2::254"];
 
 const PRIVATE_V4 = [
   /^10\./,
@@ -62,17 +63,68 @@ export function isBlockedAddress(address: string): boolean {
 
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return PRIVATE_V4.some((re) => re.test(host));
 
-  // IPv6: loopback, unspecified, ULA, link-local, link-local mapped, and IPv4-mapped forms.
-  if (host === "::1" || host === "::" || host === "0:0:0:0:0:0:0:1") return true;
-  if (/^f[cd][0-9a-f]{2}:/.test(host)) return true;           // fc00::/7 unique local
-  if (/^fe[89ab][0-9a-f]:/.test(host)) return true;           // fe80::/10 link local
-  const mapped = host.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
-  if (mapped) return isBlockedAddress(mapped[1]);
+  const groups = expandIpv6(host);
+  if (!groups) return false;
+
+  const [g0, g1, , , , g5, g6, g7] = groups;
+  if (groups.every((g) => g === 0)) return true;                          // :: unspecified
+  if (groups.slice(0, 7).every((g) => g === 0) && g7 === 1) return true;  // ::1 loopback
+  if ((g0 & 0xfe00) === 0xfc00) return true;                              // fc00::/7 unique local
+  if ((g0 & 0xffc0) === 0xfe80) return true;                              // fe80::/10 link local
+
+  // IPv4 can ride inside an IPv6 literal three ways: mapped (::ffff:a.b.c.d), the deprecated compatible
+  // form (::a.b.c.d) and NAT64 (64:ff9b::a.b.c.d). All three reach the same host, so all three have to
+  // answer to the IPv4 rules. Reading the groups as numbers is what makes the spelling irrelevant.
+  const embedded = [g6 >> 8, g6 & 255, g7 >> 8, g7 & 255].join(".");
+  const mapped = groups.slice(0, 5).every((g) => g === 0) && g5 === 0xffff;
+  const compatible = groups.slice(0, 6).every((g) => g === 0);
+  const nat64 = g0 === 0x64 && g1 === 0xff9b && groups.slice(2, 6).every((g) => g === 0);
+  if (mapped || compatible || nat64) return isBlockedAddress(embedded);
+
   return false;
 }
 
+/**
+ * Expands an IPv6 literal into its eight 16-bit groups, or null when it is not one.
+ *
+ * The prefix rules this replaced only understood compressed spellings, and the mapped-address rule only
+ * understood the dotted form, so "::ffff:7f00:1" (127.0.0.1 in hex) passed every check. Decoding to
+ * numbers takes the spelling out of the decision.
+ */
+export function expandIpv6(address: string): number[] | null {
+  let text = address.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  const zone = text.indexOf("%");
+  if (zone !== -1) text = text.slice(0, zone);
+  if (!text.includes(":")) return null;
+
+  // A trailing dotted quad stands for the last two groups; fold it in so there is one grammar below.
+  const dotted = text.match(/^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (dotted) {
+    const octets = dotted.slice(2, 6).map(Number);
+    if (octets.some((octet) => octet > 255)) return null;
+    const high = ((octets[0] << 8) | octets[1]).toString(16);
+    const low = ((octets[2] << 8) | octets[3]).toString(16);
+    text = `${dotted[1]}${high}:${low}`;
+  }
+
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const split = (part: string) => (part ? part.split(":") : []);
+  const left = split(halves[0]);
+  const right = halves.length === 2 ? split(halves[1]) : [];
+  const all = [...left, ...right];
+  if (all.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return null;
+
+  if (halves.length === 2) {
+    const missing = 8 - all.length;
+    if (missing < 1) return null;
+    return [...left, ...Array<string>(missing).fill("0"), ...right].map((group) => parseInt(group, 16));
+  }
+  return all.length === 8 ? all.map((group) => parseInt(group, 16)) : null;
+}
+
 const isIpLiteral = (host: string): boolean =>
-  /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || /^[0-9a-f:]+$/i.test(host) && host.includes(":");
+  /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || expandIpv6(host) !== null;
 
 /** Normalises the URL before any check: lowercase host, no fragment, no default port, tracking params dropped. */
 export function normalizeUrl(raw: string): URL {

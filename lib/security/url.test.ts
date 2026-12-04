@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   assertResolvedAddresses, assertSafeRedirect, assertSafeUrl, decimalToIpv4, isBlockedAddress,
-  normalizeUrl, UnsafeUrlError,
+  expandIpv6, normalizeUrl, UnsafeUrlError,
 } from "./url";
 
 const rejects = (input: string, reason: string) => {
@@ -29,6 +29,30 @@ describe("SSRF guard", () => {
     rejects("http://169.254.169.254/latest/meta-data/", "metadata_endpoint");
     rejects("http://[::1]/", "ipv6_private");
     rejects("http://[fd00::1]/", "ipv6_private");
+  });
+
+  it("rejects an IPv4 address smuggled inside an IPv6 literal", () => {
+    // The URL parser keeps the hex form exactly as written, so "::ffff:7f00:1" arrived at the address
+    // check as a string the dotted-only mapped rule did not recognise, and loopback was let through.
+    rejects("http://[::ffff:7f00:1]/", "ipv6_private");
+    rejects("http://[::ffff:a9fe:a9fe]/", "ipv6_private");
+    rejects("http://[::ffff:192.168.1.1]/", "ipv6_private");
+    rejects("http://[::7f00:1]/", "ipv6_private");
+    rejects("http://[64:ff9b::7f00:1]/", "ipv6_private");
+    expect(isBlockedAddress("::ffff:7f00:1")).toBe(true);
+    expect(isBlockedAddress("::7f00:1")).toBe(true);
+    expect(assertSafeUrl("http://[2606:4700:4700::1111]/").hostname).toBe("[2606:4700:4700::1111]");
+  });
+
+  it("blocks private ranges written in full, not only compressed", () => {
+    expect(isBlockedAddress("fd00:0000:0000:0000:0000:0000:0000:0001")).toBe(true);
+    expect(isBlockedAddress("fe80:0000:0000:0000:0000:0000:0000:0001")).toBe(true);
+    expect(isBlockedAddress("FE80::1")).toBe(true);
+    expect(isBlockedAddress("2606:4700:4700:0000:0000:0000:0000:1111")).toBe(false);
+    expect(expandIpv6("::1")).toEqual([0, 0, 0, 0, 0, 0, 0, 1]);
+    expect(expandIpv6("2606:4700::1111")).toHaveLength(8);
+    expect(expandIpv6("example.com")).toBeNull();
+    expect(expandIpv6("1:2:3:4:5:6:7:8:9")).toBeNull();
   });
 
   it("rejects decimal and hex spellings of the same address", () => {

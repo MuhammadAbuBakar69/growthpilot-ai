@@ -121,6 +121,17 @@ no fallback, and `Blob.text()` is missing in older Safari (and in jsdom), so the
 validation ran and rejected unhandled: `readSnapshotFile` falls back to FileReader and rejects with a
 reason. Four tests, two of them flow tests in `lib/app.test.tsx` that fail against the previous version.
 
+**TD-20 An IPv4 address hidden in an IPv6 literal passed the SSRF guard (GP-022). RESOLVED.** The guard
+recognised a mapped address only when it was written with dots (`::ffff:127.0.0.1`), while the URL parser
+keeps the hex spelling exactly as typed. `http://[::ffff:7f00:1]/` therefore reached loopback, and
+`::ffff:a9fe:a9fe` reached the cloud metadata service, without any rule firing: the prefix tests did not
+match, the mapped rule did not match, and the host was not a dotted quad. The same held for the deprecated
+compatible form (`::7f00:1`) and for NAT64 (`64:ff9b::7f00:1`). Addresses are now expanded into their eight
+16-bit groups and judged as numbers, so ULA, link-local, loopback and every embedded-IPv4 form answer to the
+same rules regardless of spelling; `fd00:ec2::254` is also matched as a metadata host now that the
+bracketed entry in that list is stored bare. Seven tests in `lib/security/url.test.ts`, one of which fails
+against the previous version.
+
 ## Maintainability
 **TD-14 Unreadable saved data read as an empty store (GP-016). RESOLVED.** `readFallback` swallowed a
 parse error and returned `[]`, so a corrupt store looked exactly like a fresh install: the app showed the
@@ -177,4 +188,4 @@ reason instead of being partially imported. Tests in `lib/storage.test.ts`.
    checklist for any change to `DIMENSIONS` or the question weights.
 
 Resolved so far: TD-3 (code half), TD-4, TD-5, TD-6, TD-7, TD-8, TD-9, TD-10, TD-11, TD-12, TD-13,
-TD-14, TD-15, TD-16, TD-17, TD-18, TD-19.
+TD-14, TD-15, TD-16, TD-17, TD-18, TD-19, TD-20.
