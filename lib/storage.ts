@@ -68,11 +68,22 @@ const looksLikeProfile = (value: unknown): value is Profile =>
  * the copy cannot be written the write is refused outright. Losing the file is bad; overwriting it while
  * claiming it was empty is worse.
  */
-const preserveUnreadable = (raw: string): string => {
-  const key = `${UNREADABLE_PREFIX}${new Date().toISOString().replace(/[:.]/g, "-")}`;
+/** Short, stable digest of the bytes, so one unreadable file is archived once rather than once per read. */
+const digest = (text: string): string => {
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 0x01000193) >>> 0;
+    b = Math.imul(b + code, 0x85ebca6b) >>> 0;
+  }
+  return `${a.toString(36)}${b.toString(36)}`;
+};
+
+const archiveUnreadable = (raw: string): string => {
+  const key = `${UNREADABLE_PREFIX}${digest(raw)}`;
   try {
-    localStorage.setItem(key, raw);
-    localStorage.removeItem(LS_KEY);
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, raw);
   } catch (error) {
     const failure = describeWriteFailure(error);
     throw new StorageWriteError(
@@ -81,6 +92,14 @@ const preserveUnreadable = (raw: string): string => {
     );
   }
   return key;
+};
+
+const clearFallback = (): void => {
+  try {
+    localStorage.removeItem(LS_KEY);
+  } catch {
+    // Nothing to do: the next read will try again, and the raw bytes are already archived.
+  }
 };
 
 interface FallbackState {
@@ -102,17 +121,30 @@ const readFallbackState = (): FallbackState => {
   try {
     parsed = JSON.parse(raw);
   } catch {
-    preserveUnreadable(raw);
+    archiveUnreadable(raw);
+    clearFallback();
     return { profiles: [], unreadable: true };
   }
   if (!Array.isArray(parsed)) {
-    preserveUnreadable(raw);
+    archiveUnreadable(raw);
+    clearFallback();
     return { profiles: [], unreadable: true };
   }
 
   const readable = parsed.filter(looksLikeProfile);
   if (readable.length !== parsed.length) {
-    preserveUnreadable(raw);
+    archiveUnreadable(raw);
+    // The records that survived have to stay in the store, not only in the value this call returns. The
+    // archive holds the original bytes, but the store itself is what the next save reads: clearing it
+    // here meant one save later the readable business was gone, leaving only its bytes in a key nothing
+    // reads back. Repairing the store keeps the working set whole, and the archive still holds the
+    // unreadable original for anyone who wants to salvage it.
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(readable));
+    } catch {
+      // The file is still there and still archived; the next save will surface the refusal as a typed
+      // error rather than silently dropping the records.
+    }
     return { profiles: readable, unreadable: true };
   }
   return { profiles: readable, unreadable: false };

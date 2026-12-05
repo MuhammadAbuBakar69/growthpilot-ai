@@ -167,6 +167,16 @@ describe("unreadable saved data", () => {
     expect(unreadableBackups()).toHaveLength(1);
   });
 
+  it("keeps the readable records across the next save, not just for one read", async () => {
+    store.set(LS, JSON.stringify([{ ...emptyProfile(), id: "good", name: "Readable" }, { nope: true }]));
+    expect((await listProfiles()).map((p) => p.id)).toEqual(["good"]);
+
+    await saveProfile({ ...emptyProfile(), id: "new", name: "Added later" });
+
+    expect((await listProfiles()).map((p) => p.id).sort()).toEqual(["good", "new"]);
+    expect(unreadableBackups()).toHaveLength(1);
+  });
+
   it("refuses to overwrite when it cannot preserve a copy", async () => {
     store.set(LS, "{broken");
     vi.stubGlobal("localStorage", {

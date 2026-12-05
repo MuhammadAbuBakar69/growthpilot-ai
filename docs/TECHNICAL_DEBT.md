@@ -121,6 +121,18 @@ no fallback, and `Blob.text()` is missing in older Safari (and in jsdom), so the
 validation ran and rejected unhandled: `readSnapshotFile` falls back to FileReader and rejects with a
 reason. Four tests, two of them flow tests in `lib/app.test.tsx` that fail against the previous version.
 
+**TD-21 A partly readable store lost its survivors on the next save (GP-023). RESOLVED.** Preserving an
+unreadable file removed the store key after archiving the bytes, which was right when nothing could be
+read and wrong when most of it could: `readFallbackState` returned the surviving records to the caller but
+left the store empty, so the next save read an empty store and wrote over them. In a browser without
+IndexedDB, one corrupt record in an array of three meant the other two survived a single read and then
+disappeared on the next edit, with their bytes sitting in a recovery key nothing reads back. The
+survivors are now written back to the store as part of the repair, the archive keeps the original bytes
+for salvage, and if the repair itself is refused the file is left untouched so the refusal surfaces on
+the save instead of being disguised as success. The archive key is also content-addressed now, so
+re-reading the same bad file cannot pile up copies of it. Two tests in `lib/storage.test.ts`, the first
+of which fails against the previous version.
+
 **TD-20 An IPv4 address hidden in an IPv6 literal passed the SSRF guard (GP-022). RESOLVED.** The guard
 recognised a mapped address only when it was written with dots (`::ffff:127.0.0.1`), while the URL parser
 keeps the hex spelling exactly as typed. `http://[::ffff:7f00:1]/` therefore reached loopback, and
@@ -188,4 +200,4 @@ reason instead of being partially imported. Tests in `lib/storage.test.ts`.
    checklist for any change to `DIMENSIONS` or the question weights.
 
 Resolved so far: TD-3 (code half), TD-4, TD-5, TD-6, TD-7, TD-8, TD-9, TD-10, TD-11, TD-12, TD-13,
-TD-14, TD-15, TD-16, TD-17, TD-18, TD-19, TD-20.
+TD-14, TD-15, TD-16, TD-17, TD-18, TD-19, TD-20, TD-21.
