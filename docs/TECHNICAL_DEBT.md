@@ -144,6 +144,25 @@ same rules regardless of spelling; `fd00:ec2::254` is also matched as a metadata
 bracketed entry in that list is stored bare. Seven tests in `lib/security/url.test.ts`, one of which fails
 against the previous version.
 
+**TD-22 Proof that proved nothing (GP-024). RESOLVED.** Two rules in the parser turned vocabulary into
+evidence. `attributedQuotesFrom` accepted any blockquote containing a role word, so a quote reading "We
+treat every customer like family." attributed itself: the sentence's own body satisfied the check, and
+because any attributed quote is strong, the audit reported testimonials as found and `crossCheck`
+confirmed the owner's claim on marketing copy with no person behind it. `ratingFigure` matched
+`\d stars` anywhere, so "Leave us 5 stars on Google and get 10% off" read as a five-star rating and
+produced the same strong verdict. A role now has to sit next to a name across a separator ("Ayesha Khan,
+owner", "Owner: Ayesha Khan"), a dash only signs a quote when a capitalised word follows it (so a prose
+em dash is not a signature), and a rating figure preceded by a request verb (leave, give, drop, get, win,
+earn, collect) is skipped in favour of the next real figure. Five tests in `lib/audit.test.ts`, three of
+which fail against the previous parser.
+
+**TD-23 A time range reads as a price. OPEN.** `KEYWORDS.price` includes `from \d` and
+`starting (?:at|from)`, so "We are open from 9 to 5, Monday to Saturday" and "plumbers on call from 8 to 8"
+both set `mentionsPrice`, which scores the offer dimension on a claim the page never made. The signal is
+`found` with the opening hours as its evidence, so the finding reads as a false positive to the owner and
+inflates the score. Not fixed yet: the correction needs a rule for what a price looks like (a currency
+token, or a number followed by a unit) rather than a subtraction from the current pattern.
+
 ## Maintainability
 **TD-14 Unreadable saved data read as an empty store (GP-016). RESOLVED.** `readFallback` swallowed a
 parse error and returned `[]`, so a corrupt store looked exactly like a fresh install: the app showed the

@@ -36,10 +36,55 @@ const KEYWORDS = {
  * counted as proof that reviews exist. A testimonial claim is only supported by something a reader could
  * check: a quoted block, a person named with a role, or a rating figure.
  */
-const ATTRIBUTION_ROLE =
-  /\b(owner|founder|co-?founder|ceo|cto|manager|director|head of|buyer|client|customer|principal|teacher|doctor|chef|purchas\w*|operations)\b/i;
+const ROLE_SRC =
+  "owner|co-?founder|founder|ceo|cto|manager|director|head of|buyer|client|customer|principal|teacher|doctor|chef|purchas\\w*|operations";
 
+/**
+ * A role word on its own is not an attribution. The old test accepted any quote containing "customer"
+ * or "client", so a blockquote reading "We treat every customer like family." counted as an attributed
+ * testimonial: the quote's own body satisfied the check, and because any attributed quote is strong, the
+ * audit reported proof and the cross-check confirmed the owner's claim on marketing copy with no person
+ * behind it. A role now has to sit next to a name, in either order.
+ */
+const ROLE_WORDS = new RegExp(`\\b(?:${ROLE_SRC})\\b`, "gi");
+const NAME_THEN_SEPARATOR = /[A-Z][\p{L}'’.-]+(?:\s+[A-Z][\p{L}'’.-]+)?\s*(?:,|[-–—])\s*$/u;
+const SEPARATOR_THEN_NAME = /^\s*(?:,|:|[-–—])\s*[A-Z][\p{L}'’.-]+/u;
+
+/**
+ * A role attributes a quote only when a name sits on the other side of a separator: "Ayesha Khan, owner"
+ * or "Owner: Ayesha Khan". The role is matched case-insensitively, the name is not, so the two halves
+ * cannot share a flag.
+ */
+const attributedByRole = (quote: string): boolean => {
+  ROLE_WORDS.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = ROLE_WORDS.exec(quote)) !== null) {
+    const tail = quote.slice(m.index + m[0].length);
+    const head = quote.slice(0, m.index);
+    if (SEPARATOR_THEN_NAME.test(tail) || NAME_THEN_SEPARATOR.test(head)) return true;
+    if (m.index === ROLE_WORDS.lastIndex) ROLE_WORDS.lastIndex += 1;
+  }
+  return false;
+};
+
+/**
+ * A rating figure is evidence. A request for one is not: "Leave us 5 stars on Google" is a call to
+ * action, and it used to read as a five-star rating, which made the audit report testimonials as found
+ * and the cross-check confirm the owner's claim on the strength of a review nobody had left yet.
+ */
 const RATING_FIGURE = /\b\d(?:[.,]\d)?\s*(?:\/\s*5|out of\s*5|stars?)\b|\brated\s+\d(?:[.,]\d)?/i;
+const RATING_REQUEST_BEFORE = /\b(?:leave|give|drop|get|win|earn|collect)\s+(?:us\s+)?(?:a\s+)?$/i;
+
+const ratingFigureFrom = (text: string): string | null => {
+  const re = new RegExp(RATING_FIGURE.source, "gi");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const before = text.slice(Math.max(0, m.index - 24), m.index);
+    if (!RATING_REQUEST_BEFORE.test(before)) return m[0];
+    if (m.index === re.lastIndex) re.lastIndex += 1;
+  }
+  return null;
+};
 
 /**
  * A dash only attributes a quote when it is used as a separator: at the start of a line, or after a space
@@ -47,13 +92,13 @@ const RATING_FIGURE = /\b\d(?:[.,]\d)?\s*(?:\/\s*5|out of\s*5|stars?)\b|\brated\
  * inside "state-of-the-art", so hyphenated marketing copy passed as an attributed testimonial and the
  * audit confirmed a strong owner claim on the strength of it.
  */
-const ATTRIBUTION_MARK = /(?:^|[\s.!?"'’”()])[—–]\s*\S|(?:^|[\s.!?"'’”()])-\s+\S/;
+const ATTRIBUTION_MARK = /(?:^|[\s.!?"'’”()])[—–]\s*[A-Z]|(?:^|[\s.!?"'’”()])-\s+[A-Z]/;
 
 const attributedQuotesFrom = (html: string): string[] =>
   [...html.matchAll(/<blockquote\b[\s\S]*?<\/blockquote>/gi)]
     .map((m) => stripTags(m[0]))
     .filter((quote) => quote.length > 0)
-    .filter((quote) => ATTRIBUTION_MARK.test(quote) || ATTRIBUTION_ROLE.test(quote))
+    .filter((quote) => ATTRIBUTION_MARK.test(quote) || attributedByRole(quote))
     .slice(0, 3);
 
 const snippets = (text: string, re: RegExp, limit = 3): string[] => {
@@ -127,7 +172,7 @@ export function extractSiteFacts(html: string, url: string | null = null): SiteF
     analytics: analyticsRaw,
     testimonialSamples: snippets(text, KEYWORDS.testimonial, 3),
     attributedQuotes: attributedQuotesFrom(html),
-    ratingFigure: (text.match(RATING_FIGURE) ?? [null])[0],
+    ratingFigure: ratingFigureFrom(text),
     proofSamples: snippets(text, KEYWORDS.proof, 2),
     guaranteeSamples: snippets(text, KEYWORDS.guarantee, 2),
     blockquotes,

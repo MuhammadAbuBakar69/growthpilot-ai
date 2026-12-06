@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { auditSite, crossCheck } from "./audit";
+import { auditSite, crossCheck, proofOfTestimonials } from "./audit";
 import { emptyProfile, extractSiteFacts, type Profile } from "./engine";
 
 const profile = (html: string | null, answers: Record<string, number>): Profile => ({
@@ -149,5 +149,41 @@ describe("proof that is only a keyword", () => {
     const checks = crossCheck(profile(page("<p>We have no reviews yet.</p>"), { tru_testimonial: 3 }));
     expect(checks?.contradictions.map((c) => c.id)).toContain("testimonials");
     expect(checks?.contradictions[0].page).toMatch(/no attributed quote/i);
+  });
+
+  it("does not treat the quote's own words as an attribution", () => {
+    // "customer" inside the sentence used to satisfy the role test, so marketing copy attributed itself
+    // and the audit reported proof on a quote with no person behind it.
+    const facts = extractSiteFacts(page("<blockquote>We treat every customer like family.</blockquote>"));
+    expect(facts.attributedQuotes).toEqual([]);
+    expect(proofOfTestimonials(facts).level).toBe("weak");
+    expect(new Map(auditSite(facts).map((s) => [s.id, s])).get("testimonials")?.status).toBe("unclear");
+  });
+
+  it("accepts a role when a name sits next to it, either way round", () => {
+    const quotes = [
+      "<blockquote>\"Nine days for 400 uniforms.\" Ayesha Khan, owner</blockquote>",
+      "<blockquote>\"Nine days for 400 uniforms.\" Owner: Ayesha Khan</blockquote>",
+    ];
+    for (const quote of quotes) {
+      expect(extractSiteFacts(page(quote)).attributedQuotes).toHaveLength(1);
+    }
+  });
+
+  it("does not read a dash in ordinary prose as a signature", () => {
+    const facts = extractSiteFacts(page("<blockquote>We are family-owned — and we answer the phone.</blockquote>"));
+    expect(facts.attributedQuotes).toEqual([]);
+  });
+
+  it("does not read a request for a rating as a rating", () => {
+    const facts = extractSiteFacts(page("<p>Leave us 5 stars on Google and get 10% off your next visit.</p>"));
+    expect(facts.ratingFigure).toBeNull();
+    expect(proofOfTestimonials(facts).level).not.toBe("strong");
+  });
+
+  it("still reads a real rating figure as proof", () => {
+    const facts = extractSiteFacts(page("<p>Rated 4.8 stars by 200 hotel customers.</p>"));
+    expect(facts.ratingFigure).toBe("Rated 4.8");
+    expect(proofOfTestimonials(facts).level).toBe("strong");
   });
 });
