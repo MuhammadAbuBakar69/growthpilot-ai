@@ -21,10 +21,35 @@ const firstMatch = (html: string, re: RegExp): string | null => {
 const SOCIAL = ["instagram", "facebook", "linkedin", "tiktok", "youtube", "x.com", "twitter", "wa.me", "pinterest"];
 const CTA_WORDS = /\b(book|call|contact|enquir|inquir|quote|order|buy|sign ?up|get started|whatsapp|message us|request)\b/gi;
 
+/**
+ * What a price looks like.
+ *
+ * The first version accepted a bare `from \d` and a bare `starting (at|from)`, so "We are open from 9
+ * to 5" and "plumbers on call from 8 to 8" both set mentionsPrice: the offer dimension was scored on
+ * opening hours, and the finding offered the hours as its own evidence. A price is now an amount with a
+ * currency attached, an amount with a rate unit, an explicit price list, or a bare figure too large to
+ * be a clock time.
+ */
+const CURRENCY = "pkr|rs\\.?|inr|₹|\\$|usd|aed|sar|eur|€|£|gbp";
+const RATE_UNIT = "piece|item|kg|sq ?ft|unit|session|visit|word|page";
+const PRICE_SRC = [
+  // currency before the amount: "Rs 1,500", "$99", "PKR 2,000". The lookbehind keeps "cars 500" out.
+  `(?<![A-Za-z])(?:${CURRENCY})\\s?\\d[\\d,.]*`,
+  // amount before the currency: "40 USD", "500 rs"
+  `\\b\\d[\\d,.]*\\s?(?:${CURRENCY})\\b`,
+  // amount with a commerce rate unit: "1,200 per session", "40/unit". Time units are deliberately
+  // absent: "open 9 to 5 per day" is a schedule, and "5 per hour" is a frequency.
+  `\\b\\d[\\d,.]*\\s*(?:/|per\\s+)(?:${RATE_UNIT})\\b`,
+  // an explicit price list needs no figure
+  `\\bprice list\\b`,
+  // a bare figure after "from" only when it cannot be a clock time or a year: "from 1500", not "from 9"
+  `\\b(?:from|starting (?:at|from)|starts? (?:at|from)|begins? (?:at|from)|priced (?:at|from))\\s+(?!19\\d\\d|20\\d\\d)\\d{3,}[\\d,.]*`,
+].join("|");
+
 const KEYWORDS = {
   testimonial: /testimonial|what (?:our|my) (?:clients|customers|buyers) say|reviews?|rated \d|★|\bstars\b|google reviews|trustpilot/i,
   proof: /case stud|before (?:and|&) after|portfolio|our work|gallery|completed projects|clients? includ/i,
-  price: /(?:pkr|rs\.?|₹|\$|usd|aed|sar|aed)\s?\d[\d,.]*|from \d|starting (?:at|from)|price list|per (?:piece|item|hour|kg|sq ?ft|unit)/i,
+  price: new RegExp(PRICE_SRC, "i"),
   guarantee: /guarantee|warranty|money ?back|refund|returns? policy|free (?:delivery|shipping|installation)|satisfaction promise/i,
   analytics: /googletagmanager|gtag\(|google-analytics|plausible|umami|matomo|clarity\.ms|hotjar|fbq\(|posthog/i,
 };

@@ -156,12 +156,17 @@ em dash is not a signature), and a rating figure preceded by a request verb (lea
 earn, collect) is skipped in favour of the next real figure. Five tests in `lib/audit.test.ts`, three of
 which fail against the previous parser.
 
-**TD-23 A time range reads as a price. OPEN.** `KEYWORDS.price` includes `from \d` and
-`starting (?:at|from)`, so "We are open from 9 to 5, Monday to Saturday" and "plumbers on call from 8 to 8"
-both set `mentionsPrice`, which scores the offer dimension on a claim the page never made. The signal is
-`found` with the opening hours as its evidence, so the finding reads as a false positive to the owner and
-inflates the score. Not fixed yet: the correction needs a rule for what a price looks like (a currency
-token, or a number followed by a unit) rather than a subtraction from the current pattern.
+**TD-23 A time range reads as a price. RESOLVED.** `KEYWORDS.price` accepted a bare `from \d` and a
+bare `starting (?:at|from)`, so "We are open from 9 to 5, Monday to Saturday" and "plumbers on call
+from 8 to 8" both set `mentionsPrice`. The offer dimension was scored on a claim the page never made,
+the signal was `found` with the opening hours as its evidence, and `crossCheck` confirmed the owner's
+price claim on the strength of a schedule. The rule now describes what a price is: an amount with a
+currency on either side (`Rs 1,500`, `40 USD`), an amount with a commerce rate unit (`1,200 per
+session`, `40/page`), an explicit `price list`, or a bare figure after `from`/`starting at`/`priced at`
+that is too large to be a clock time and is not a year. Time units are deliberately absent from the
+rate branch, because "open 9 to 5 per day" is a schedule and "5 per hour" is a frequency. The
+lookbehind on the currency form keeps "cars 500" from reading as rupees. Eight tests in
+`lib/site-facts.test.ts`, the first two of which fail against the previous rule.
 
 ## Maintainability
 **TD-14 Unreadable saved data read as an empty store (GP-016). RESOLVED.** `readFallback` swallowed a
@@ -219,4 +224,4 @@ reason instead of being partially imported. Tests in `lib/storage.test.ts`.
    checklist for any change to `DIMENSIONS` or the question weights.
 
 Resolved so far: TD-3 (code half), TD-4, TD-5, TD-6, TD-7, TD-8, TD-9, TD-10, TD-11, TD-12, TD-13,
-TD-14, TD-15, TD-16, TD-17, TD-18, TD-19, TD-20, TD-21.
+TD-14, TD-15, TD-16, TD-17, TD-18, TD-19, TD-20, TD-21, TD-22, TD-23.
