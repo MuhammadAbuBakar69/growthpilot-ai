@@ -146,7 +146,7 @@ export function auditSite(facts: SiteFacts): SiteSignal[] {
     sig({
       id: "guarantee", group: "proof", label: "Guarantee or delivery promise",
       status: facts.guaranteeSamples.length > 0 ? "found" : "missing",
-      detail: facts.guaranteeSamples.length > 0 ? "A promise signal was found" : "No guarantee, warranty or returns language",
+      detail: facts.guaranteeSamples.length > 0 ? "A promise is stated on the page" : "No guarantee, warranty or returns promise",
       evidence: facts.guaranteeSamples[0] ?? null,
       consequence: "The first purchase carries the most perceived risk. A stated promise moves some of it off the buyer.",
       fix: "One promise you can keep every time, and what happens if you miss it.",
@@ -293,7 +293,7 @@ const CLAIMS: Claim[] = [
     id: "guarantee", questionId: "tru_policy", severity: "medium",
     claim: "You said a guarantee or delivery promise is stated",
     pageSupports: (f) => f.guaranteeSamples.length > 0,
-    pageSays: (f) => (f.guaranteeSamples.length > 0 ? "a promise signal was found" : "no guarantee, warranty or returns language"),
+    pageSays: (f) => (f.guaranteeSamples.length > 0 ? "a promise is stated" : "no guarantee, warranty or returns promise"),
     note: "The promise may be made on a call. On the page it is absent, and the page is where the decision happens.",
     fix: "State it where the price is.",
   },

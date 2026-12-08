@@ -51,3 +51,36 @@ describe("price evidence", () => {
     expect(facts("Printing at 40/page.").mentionsPrice).toBe(true);
   });
 });
+
+/**
+ * A denial is the opposite of a promise. The guarantee rule matched bare vocabulary, so "We do not offer
+ * refunds" set the signal: the trust dimension was credited for a promise the page explicitly refuses,
+ * and the cross-check confirmed an owner's claim on the strength of it.
+ */
+describe("promise evidence", () => {
+  it("does not read a refusal as a guarantee", () => {
+    expect(facts("We do not offer refunds.").guaranteeSamples).toEqual([]);
+    expect(facts("Refunds are not available on sale items.").guaranteeSamples).toEqual([]);
+    expect(facts("No refunds or exchanges after 14 days.").guaranteeSamples).toEqual([]);
+    expect(facts("We cannot guarantee delivery times in December.").guaranteeSamples).toEqual([]);
+    expect(facts("Sale items are non-refundable.").guaranteeSamples).toEqual([]);
+    expect(facts("Free delivery is not available outside Karachi.").guaranteeSamples).toEqual([]);
+  });
+
+  it("does not read a question as a promise", () => {
+    expect(facts("Do you offer a guarantee?").guaranteeSamples).toEqual([]);
+    expect(facts("What is your returns policy?").guaranteeSamples).toEqual([]);
+  });
+
+  it("still finds a promise that is actually made", () => {
+    expect(facts("Every order carries a 30-day money-back guarantee.").guaranteeSamples.length).toBe(1);
+    expect(facts("Free delivery on orders over Rs 5,000.").guaranteeSamples.length).toBe(1);
+    expect(facts("Guarantee: remake within 7 days.").guaranteeSamples.length).toBe(1);
+    expect(facts("We offer a full refund within 14 days, no questions asked.").guaranteeSamples.length).toBe(1);
+  });
+
+  it("does not mistake emphasis for denial", () => {
+    expect(facts("We don't just deliver, we guarantee it.").guaranteeSamples.length).toBe(1);
+    expect(facts("This is not only a warranty, it is a promise.").guaranteeSamples.length).toBe(1);
+  });
+});

@@ -126,6 +126,48 @@ const attributedQuotesFrom = (html: string): string[] =>
     .filter((quote) => ATTRIBUTION_MARK.test(quote) || attributedByRole(quote))
     .slice(0, 3);
 
+/**
+ * A promise, not the word for one.
+ *
+ * The guarantee rule was bare vocabulary, so "We do not offer refunds" set the signal: the trust
+ * dimension was credited for a promise the page explicitly refuses, the finding offered the refusal as
+ * its own evidence, and the cross-check confirmed the owner's claim on the strength of it. Same family
+ * as the price and testimonial rules: a match has to be evidence, not a keyword.
+ *
+ * A sentence now counts only when it is neither a denial nor a question. Negation is read where it
+ * actually sits, before the word ("no refunds", "we cannot guarantee") or after it ("is not available",
+ * "are not accepted"), and "not just" / "not only" are excluded because they are emphasis, not refusal.
+ */
+const NEGATION_BEFORE =
+  /\b(?:no|not|never|without|cannot|can't|won't|don't|doesn't|didn't|isn't|aren't|wasn't|weren't|haven't|hasn't|unable)\b(?:\s+(?!just\b|only\b)\w+){0,3}\s*$/i;
+const NEGATION_AFTER =
+  /^\s*(?:\w+\s+){0,2}(?:(?:is|are|was|were|will be)\s+not|not\s+(?:available|offered|included|covered|accepted|applicable|valid|allowed|possible))\b/i;
+const NEGATED_FORM = /\bnon-?refundable\b|\bnot refundable\b/i;
+
+const denies = (sentence: string, index: number, length: number): boolean => {
+  if (NEGATED_FORM.test(sentence)) return true;
+  return NEGATION_BEFORE.test(sentence.slice(0, index)) || NEGATION_AFTER.test(sentence.slice(index + length));
+};
+
+const promiseSamplesFrom = (text: string, limit = 2): string[] => {
+  const out: string[] = [];
+  for (const raw of text.split(/(?<=[.!?])\s+/)) {
+    if (out.length >= limit) break;
+    const sentence = raw.trim();
+    if (!sentence || sentence.endsWith("?")) continue;
+    const re = new RegExp(KEYWORDS.guarantee.source, "gi");
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(sentence)) !== null) {
+      if (!denies(sentence, m.index, m[0].length)) {
+        out.push(sentence.length > 180 ? `${sentence.slice(0, 177).trimEnd()}…` : sentence);
+        break;
+      }
+      if (m.index === re.lastIndex) re.lastIndex += 1;
+    }
+  }
+  return out;
+};
+
 const snippets = (text: string, re: RegExp, limit = 3): string[] => {
   const out: string[] = [];
   const flags = re.flags.includes("g") ? re.flags : `${re.flags}g`;
@@ -199,7 +241,7 @@ export function extractSiteFacts(html: string, url: string | null = null): SiteF
     attributedQuotes: attributedQuotesFrom(html),
     ratingFigure: ratingFigureFrom(text),
     proofSamples: snippets(text, KEYWORDS.proof, 2),
-    guaranteeSamples: snippets(text, KEYWORDS.guarantee, 2),
+    guaranteeSamples: promiseSamplesFrom(text, 2),
     blockquotes,
     navItems,
     internalLinks,

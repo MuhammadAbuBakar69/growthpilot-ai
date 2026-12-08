@@ -63,6 +63,15 @@ describe("site audit", () => {
     expect(signals.every((s) => s.consequence.length > 20 && s.fix.length > 10)).toBe(true);
   });
 
+  it("does not confirm a guarantee claim on a page that refuses one", () => {
+    const refusal = `<html><body><p>We do not offer refunds, and no exchanges after 14 days.</p></body></html>`;
+    const check = crossCheck(profile(refusal, { tru_policy: 3 }));
+    expect(check?.confirmed.some((c) => c.id === "guarantee")).toBe(false);
+    expect(check?.contradictions.some((c) => c.id === "guarantee")).toBe(true);
+    const signals = auditSite(extractSiteFacts(refusal));
+    expect(new Map(signals.map((s) => [s.id, s])).get("guarantee")?.status).toBe("missing");
+  });
+
   it("returns null without a page, and never invents a contradiction", () => {
     expect(crossCheck(profile(null, { tru_testimonial: 3 }))).toBeNull();
     const checks = crossCheck(profile(WEAK, {}));
