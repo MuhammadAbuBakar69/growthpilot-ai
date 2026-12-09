@@ -168,6 +168,16 @@ rate branch, because "open 9 to 5 per day" is a schedule and "5 per hour" is a f
 lookbehind on the currency form keeps "cars 500" from reading as rupees. Eight tests in
 `lib/site-facts.test.ts`, the first two of which fail against the previous rule.
 
+**TD-24 A refusal reads as a portfolio (GP-025). RESOLVED.** `proofSamples` came from `snippets`, which
+returned any window of text containing a proof keyword, so "We have no case studies yet" set work proof:
+the audit reported the portfolio signal as `found`, offered the refusal itself as the evidence, and the
+owner was told their proof was in place on the strength of a sentence saying it was not. The same rule
+also accepted "Our portfolio is not ready" and "Case studies: coming soon". Proof samples are now read
+sentence by sentence, skipping questions and denials (the `denies` test already used by the guarantee
+rule) and the empty-claim forms a negation word does not cover (`: none`, `coming soon`, `in progress`,
+`under construction`). Four tests in `lib/site-facts.test.ts` and one in `lib/audit.test.ts` fail against
+the previous parser.
+
 ## Maintainability
 **TD-14 Unreadable saved data read as an empty store (GP-016). RESOLVED.** `readFallback` swallowed a
 parse error and returned `[]`, so a corrupt store looked exactly like a fresh install: the app showed the
@@ -224,4 +234,4 @@ reason instead of being partially imported. Tests in `lib/storage.test.ts`.
    checklist for any change to `DIMENSIONS` or the question weights.
 
 Resolved so far: TD-3 (code half), TD-4, TD-5, TD-6, TD-7, TD-8, TD-9, TD-10, TD-11, TD-12, TD-13,
-TD-14, TD-15, TD-16, TD-17, TD-18, TD-19, TD-20, TD-21, TD-22, TD-23.
+TD-14, TD-15, TD-16, TD-17, TD-18, TD-19, TD-20, TD-21, TD-22, TD-23, TD-24.

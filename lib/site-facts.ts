@@ -168,6 +168,38 @@ const promiseSamplesFrom = (text: string, limit = 2): string[] => {
   return out;
 };
 
+/**
+ * Work proof was the last bare-vocabulary signal, so "We have no case studies yet" set it: the audit
+ * reported a portfolio as found and offered the refusal itself as the evidence, which is the one thing
+ * that cannot be proof of work. Same family as the price and guarantee rules, and the same answer: a
+ * match counts only when its sentence is neither a denial nor a question.
+ *
+ * Refusals also arrive without a negation word ("Case studies: coming soon", "our portfolio is in
+ * progress"), so those forms are read as an empty claim rather than a full one.
+ */
+const EMPTY_CLAIM_AFTER =
+  /^\w*\s*(?::|[-–—])?\s*(?:(?:is|are|was|were|remains|stays|still)\s+)?(?:none\b|n\/a\b|nothing (?:yet|to show)\b|coming soon\b|to come\b|in progress\b|under construction\b|on its way\b)/i;
+
+const proofSamplesFrom = (text: string, limit = 2): string[] => {
+  const out: string[] = [];
+  for (const raw of text.split(/(?<=[.!?])\s+/)) {
+    if (out.length >= limit) break;
+    const sentence = raw.trim();
+    if (!sentence || sentence.endsWith("?")) continue;
+    const re = new RegExp(KEYWORDS.proof.source, "gi");
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(sentence)) !== null) {
+      const tail = sentence.slice(m.index + m[0].length);
+      if (!denies(sentence, m.index, m[0].length) && !EMPTY_CLAIM_AFTER.test(tail)) {
+        out.push(sentence.length > 180 ? `${sentence.slice(0, 177).trimEnd()}…` : sentence);
+        break;
+      }
+      if (m.index === re.lastIndex) re.lastIndex += 1;
+    }
+  }
+  return out;
+};
+
 const snippets = (text: string, re: RegExp, limit = 3): string[] => {
   const out: string[] = [];
   const flags = re.flags.includes("g") ? re.flags : `${re.flags}g`;
@@ -240,7 +272,7 @@ export function extractSiteFacts(html: string, url: string | null = null): SiteF
     testimonialSamples: snippets(text, KEYWORDS.testimonial, 3),
     attributedQuotes: attributedQuotesFrom(html),
     ratingFigure: ratingFigureFrom(text),
-    proofSamples: snippets(text, KEYWORDS.proof, 2),
+    proofSamples: proofSamplesFrom(text, 2),
     guaranteeSamples: promiseSamplesFrom(text, 2),
     blockquotes,
     navItems,

@@ -84,3 +84,39 @@ describe("promise evidence", () => {
     expect(facts("This is not only a warranty, it is a promise.").guaranteeSamples.length).toBe(1);
   });
 });
+
+/**
+ * The last bare-vocabulary signal. "We have no case studies yet" set work proof, so the audit reported a
+ * portfolio as found and showed the refusal as its own evidence.
+ */
+describe("work proof evidence", () => {
+  it("does not read a refusal as a portfolio", () => {
+    expect(facts("We have no case studies yet.").proofSamples).toEqual([]);
+    expect(facts("We don't have a portfolio yet.").proofSamples).toEqual([]);
+    expect(facts("We haven't published any case studies.").proofSamples).toEqual([]);
+    expect(facts("Our portfolio is not ready.").proofSamples).toEqual([]);
+    expect(facts("We are unable to share case studies at this stage.").proofSamples).toEqual([]);
+  });
+
+  it("does not read an empty promise as a full one", () => {
+    expect(facts("Case studies: coming soon.").proofSamples).toEqual([]);
+    expect(facts("Our portfolio is in progress.").proofSamples).toEqual([]);
+    expect(facts("Gallery: none yet.").proofSamples).toEqual([]);
+  });
+
+  it("does not read a question as proof", () => {
+    expect(facts("Do you want to see case studies?").proofSamples).toEqual([]);
+    expect(facts("Which portfolio pieces matter most?").proofSamples).toEqual([]);
+  });
+
+  it("still finds proof that is actually on the page", () => {
+    expect(facts("See our portfolio of twelve kitchens.").proofSamples.length).toBe(1);
+    expect(facts("Our work has been featured in Dawn.").proofSamples.length).toBe(1);
+    expect(facts("Before and after photos from three jobs in Clifton.").proofSamples.length).toBe(1);
+    expect(facts("Completed projects in DHA and Bahria.").proofSamples.length).toBe(1);
+  });
+
+  it("still reads emphasis as a claim", () => {
+    expect(facts("We don't just show our work, we publish every project.").proofSamples.length).toBe(1);
+  });
+});

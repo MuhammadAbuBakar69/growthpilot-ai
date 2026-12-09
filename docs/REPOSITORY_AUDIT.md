@@ -48,6 +48,7 @@ Severity is business risk, not code aesthetics.
 | GP-023 | Data integrity | High | Preserving a partly readable store cleared the store key, so records that survived the read were dropped by the next save. | In the fallback path a single corrupt record silently took the healthy ones with it one edit later. | Write the survivors back to the store after archiving the original bytes; refuse rather than pretend if the repair cannot be written. | Fixed (`lib/storage.ts`) |
 | GP-012 | Observability | Low | No telemetry, no error reporting. Failures exist only in the user's browser console. | Bugs are invisible unless reported by hand. | Opt-in local error log plus optional endpoint once a backend exists. | Open |
 | GP-013 | Documentation | Low | `docs/ARCHITECTURE.md` predates the audit layer and the flat design system. | New contributors read a stale picture. | Rewritten with this audit. | Done |
+| GP-025 | Audit accuracy | Medium | Work proof matched a keyword anywhere in the page, so a refusal set the signal. "We have no case studies yet" reported a portfolio as found and showed the refusal as its evidence. | The audit credited the owner for proof their own page says does not exist. | Require a sentence that is neither a denial nor a question, and read empty-claim forms (`: none`, `coming soon`, `in progress`) as absent. | Fixed (`lib/site-facts.ts`) |
 
 ## Duplicate or dead code
 

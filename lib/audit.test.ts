@@ -196,3 +196,23 @@ describe("proof that is only a keyword", () => {
     expect(proofOfTestimonials(facts).level).toBe("strong");
   });
 });
+
+/**
+ * The audit is the thing the owner reads, so a parser that stopped matching is only half a fix: the
+ * signal has to change status and stop offering the refusal as evidence.
+ */
+describe("work proof signal", () => {
+  const signal = (html: string) => auditSite(extractSiteFacts(html)).find((s) => s.id === "work-proof")!;
+
+  it("reports a refusal as missing, with no evidence to show", () => {
+    const refusal = signal(`<html><body><p>We have no case studies yet.</p></body></html>`);
+    expect(refusal.status).toBe("missing");
+    expect(refusal.evidence).toBeNull();
+  });
+
+  it("reports real work as found, quoting the sentence that proves it", () => {
+    const found = signal(`<html><body><p>See our portfolio of twelve kitchens.</p></body></html>`);
+    expect(found.status).toBe("found");
+    expect(found.evidence).toBe("See our portfolio of twelve kitchens.");
+  });
+});
