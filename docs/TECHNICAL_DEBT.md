@@ -178,6 +178,15 @@ rule) and the empty-claim forms a negation word does not cover (`: none`, `comin
 `under construction`). Four tests in `lib/site-facts.test.ts` and one in `lib/audit.test.ts` fail against
 the previous parser.
 
+**TD-25 A page with no images passed the alt-text check (GP-026). RESOLVED.** The rule read
+`imagesMissingAlt === 0` as "everything is described", which is also true when there is nothing to
+describe, so a page with no images was reported as `found` with the detail "No images found" and counted
+in the content tally. That is a pass awarded for work nobody asked for, and it landed hardest on the pages
+that need the most help: images added by JavaScript, or a hero built from a background, leave the parser
+looking at an image-free document. No images is now `unclear` with the detail "No images in the markup,
+so there is nothing to describe", which neither earns credit nor accuses the owner. Two tests in
+`lib/audit.test.ts`, the first of which fails against the previous rule.
+
 ## Maintainability
 **TD-14 Unreadable saved data read as an empty store (GP-016). RESOLVED.** `readFallback` swallowed a
 parse error and returned `[]`, so a corrupt store looked exactly like a fresh install: the app showed the
@@ -234,4 +243,4 @@ reason instead of being partially imported. Tests in `lib/storage.test.ts`.
    checklist for any change to `DIMENSIONS` or the question weights.
 
 Resolved so far: TD-3 (code half), TD-4, TD-5, TD-6, TD-7, TD-8, TD-9, TD-10, TD-11, TD-12, TD-13,
-TD-14, TD-15, TD-16, TD-17, TD-18, TD-19, TD-20, TD-21, TD-22, TD-23, TD-24.
+TD-14, TD-15, TD-16, TD-17, TD-18, TD-19, TD-20, TD-21, TD-22, TD-23, TD-24, TD-25.

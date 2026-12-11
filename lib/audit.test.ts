@@ -47,6 +47,26 @@ describe("site audit", () => {
     expect(byId.get("alt")?.status).toBe("missing");
   });
 
+  it("does not credit alt text to a page with no images", () => {
+    const html = `<html lang="en"><head><title>Stitch</title></head><body>
+<h1>Embroidery</h1><h2>Work</h2><h2>Pricing</h2><p>We embroider uniforms for hotels in Karachi.</p>
+</body></html>`;
+    const signals = auditSite(extractSiteFacts(html));
+    const alt = signals.find((s) => s.id === "alt");
+    // Nothing to describe is not the same as everything described.
+    expect(alt?.status).toBe("unclear");
+    expect(alt?.detail).toMatch(/nothing to describe/i);
+  });
+
+  it("credits alt text only when every image on the page carries it", () => {
+    const described = `<html lang="en"><body><h1>Embroidery</h1>
+<img src="a.jpg" alt="Hotel uniform sleeve"><img src="b.jpg" alt="Embroidery detail"></body></html>`;
+    const partial = `<html lang="en"><body><h1>Embroidery</h1>
+<img src="a.jpg" alt="Hotel uniform sleeve"><img src="b.jpg"></body></html>`;
+    expect(auditSite(extractSiteFacts(described)).find((s) => s.id === "alt")?.status).toBe("found");
+    expect(auditSite(extractSiteFacts(partial)).find((s) => s.id === "alt")?.status).toBe("missing");
+  });
+
   it("finds what a complete page actually proves, with the snippet as evidence", () => {
     const signals = auditSite(extractSiteFacts(STRONG));
     const byId = new Map(signals.map((s) => [s.id, s]));

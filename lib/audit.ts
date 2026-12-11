@@ -187,8 +187,14 @@ export function auditSite(facts: SiteFacts): SiteSignal[] {
     }),
     sig({
       id: "alt", group: "content", label: "Images described in text",
-      status: facts.imagesMissingAlt === 0 ? "found" : "missing",
-      detail: facts.imageCount === 0 ? "No images found" : `${facts.imagesMissingAlt} of ${facts.imageCount} images have no alt text`,
+      // A page with no images has described nothing. Counting that as "found" was a pass awarded for work
+      // that was never asked for, and it inflated the content tally on exactly the pages that need the most
+      // help: a page whose images are added by JavaScript looks image-free to this parser.
+      status: facts.imageCount === 0 ? "unclear" : facts.imagesMissingAlt === 0 ? "found" : "missing",
+      detail:
+        facts.imageCount === 0
+          ? "No images in the markup, so there is nothing to describe"
+          : `${facts.imagesMissingAlt} of ${facts.imageCount} images have no alt text`,
       evidence: null,
       consequence: "Alt text is what search engines and screen readers use when the image cannot be seen.",
       fix: "One short sentence per image naming the thing and, where useful, the place.",
