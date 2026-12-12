@@ -49,6 +49,7 @@ Severity is business risk, not code aesthetics.
 | GP-012 | Observability | Low | No telemetry, no error reporting. Failures exist only in the user's browser console. | Bugs are invisible unless reported by hand. | Opt-in local error log plus optional endpoint once a backend exists. | Open |
 | GP-013 | Documentation | Low | `docs/ARCHITECTURE.md` predates the audit layer and the flat design system. | New contributors read a stale picture. | Rewritten with this audit. | Done |
 | GP-025 | Audit accuracy | Medium | Work proof matched a keyword anywhere in the page, so a refusal set the signal. "We have no case studies yet" reported a portfolio as found and showed the refusal as its evidence. | The audit credited the owner for proof their own page says does not exist. | Require a sentence that is neither a denial nor a question, and read empty-claim forms (`: none`, `coming soon`, `in progress`) as absent. | Fixed (`lib/site-facts.ts`) |
+| GP-026 | Audit accuracy | Medium | The parser unescaped only `&nbsp;`, so every other HTML entity was measured as its literal length and shown back as evidence. | A title of 64 real characters counted 68 and was reported missing with `Bella&#8217;s` printed as the reason; a description's length was inflated the same way. | Decode named, decimal and hexadecimal entities after tags are stripped, leave unknown entities and impossible code points as written, and decode the description attribute too. | Fixed (`lib/site-facts.ts`) |
 
 ## Duplicate or dead code
 

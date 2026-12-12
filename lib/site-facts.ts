@@ -4,12 +4,51 @@ import type { SiteFacts } from "./profile";
  * Facts parsed from HTML the user supplied. Anything here is `measured`; the parser never guesses.
  */
 
+/**
+ * Entities are characters, not six characters.
+ *
+ * The parser only unescaped `&nbsp;`, so every other entity stayed in the text it measured. A title of
+ * `Bella&#8217;s Kitchen &amp; Bakery` counted 44 characters instead of 34, which is enough to push a
+ * good 60-character title past the 65-character limit and report it as missing, and the same raw
+ * sequences were handed back to the owner as the evidence for that verdict.
+ *
+ * Decoding happens after tags are removed and never before: an escaped `&lt;h1&gt;` in a paragraph is
+ * text the page wrote about markup, and turning it into a tag first would invent a heading that is not
+ * there. An entity the table does not know is left exactly as written, and an impossible code point is
+ * left alone rather than throwing.
+ */
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
+  mdash: "\u2014", ndash: "\u2013", hellip: "\u2026", middot: "\u00b7", bull: "\u2022",
+  lsquo: "\u2018", rsquo: "\u2019", ldquo: "\u201c", rdquo: "\u201d",
+  laquo: "\u00ab", raquo: "\u00bb", copy: "\u00a9", reg: "\u00ae", trade: "\u2122",
+  deg: "\u00b0", times: "\u00d7", half: "\u00bd", rupee: "\u20b9",
+  pound: "\u00a3", euro: "\u20ac", yen: "\u00a5", cent: "\u00a2",
+};
+
+const ENTITY = /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z][a-zA-Z0-9]{1,31}));/g;
+
+const fromCodePoint = (value: number): string | null => {
+  if (!Number.isInteger(value) || value <= 0 || value > 0x10ffff) return null;
+  if (value >= 0xd800 && value <= 0xdfff) return null;
+  return String.fromCodePoint(value);
+};
+
+const decodeEntities = (text: string): string =>
+  text.replace(ENTITY, (whole, dec: string | undefined, hex: string | undefined, name: string | undefined) => {
+    if (dec) return fromCodePoint(Number.parseInt(dec, 10)) ?? whole;
+    if (hex) return fromCodePoint(Number.parseInt(hex, 16)) ?? whole;
+    const known = NAMED_ENTITIES[(name ?? "").toLowerCase()];
+    return known ?? whole;
+  });
+
 const stripTags = (html: string): string =>
-  html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
+  decodeEntities(
+    html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " "),
+  )
     .replace(/\s+/g, " ")
     .trim();
 
@@ -246,11 +285,15 @@ export function extractSiteFacts(html: string, url: string | null = null): SiteF
   const ctaMatches = (text.match(CTA_WORDS) ?? []).length;
   const analyticsRaw = firstMatch(html, /(googletagmanager|gtag\(|google-analytics|plausible|umami|matomo|clarity\.ms|hotjar|posthog|fbq\()/i);
 
+  // An attribute has no tags to strip, but it does carry entities, and its length is what the audit
+  // measures against the 120-155 character window.
+  const description = metaDescription ? decodeEntities(metaDescription).replace(/\s+/g, " ").trim() : null;
+
   return {
     url,
     title: title ? stripTags(title) : null,
     titleLength: title ? stripTags(title).length : 0,
-    metaDescription: metaDescription ? metaDescription.trim() : null,
+    metaDescription: description && description.length > 0 ? description : null,
     h1,
     h2Count,
     h3Count,

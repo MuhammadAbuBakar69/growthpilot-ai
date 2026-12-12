@@ -216,6 +216,17 @@ bank does not reach into scoring or findings, and the parser does not judge what
 so behaviour is unchanged and the existing 109 tests still pass. It had grown from 632 to 727 lines while
 this entry waited.
 
+**TD-26 HTML entities were measured as text (GP-026). RESOLVED.** `stripTags` unescaped `&nbsp;` and
+nothing else, so every other entity stayed in the text the parser measured and in the evidence it handed
+back. A 64-character title containing one `&` counted 68 and fell outside the 15-65 window, so the audit
+reported a correct title as missing and printed `Bella&#8217;s Kitchen &amp; Bakery` as its reason; a meta
+description's length, which the same window applies to, was inflated in the same way, and every quote,
+heading and price sample could reach the owner with source entities in it. Entities are now decoded after
+tags are removed and never before, since an escaped `&lt;h1&gt;` in a paragraph is text the page wrote
+about markup and decoding it first would invent a heading that is not there. Unknown entities and
+impossible code points are left exactly as written rather than guessed at. Six tests in
+`lib/site-facts.test.ts`, five of which fail against the previous parser.
+
 **TD-8 No error boundary (GP-007). RESOLVED.** `components/Boundary.tsx` wraps the overview, findings,
 plan and questions panels, so a failing section states what happened in place and the rest of the
 workspace, including Export, stays usable.
@@ -243,4 +254,4 @@ reason instead of being partially imported. Tests in `lib/storage.test.ts`.
    checklist for any change to `DIMENSIONS` or the question weights.
 
 Resolved so far: TD-3 (code half), TD-4, TD-5, TD-6, TD-7, TD-8, TD-9, TD-10, TD-11, TD-12, TD-13,
-TD-14, TD-15, TD-16, TD-17, TD-18, TD-19, TD-20, TD-21, TD-22, TD-23, TD-24, TD-25.
+TD-14, TD-15, TD-16, TD-17, TD-18, TD-19, TD-20, TD-21, TD-22, TD-23, TD-24, TD-25, TD-26.

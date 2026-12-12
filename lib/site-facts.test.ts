@@ -120,3 +120,62 @@ describe("work proof evidence", () => {
     expect(facts("We don't just show our work, we publish every project.").proofSamples.length).toBe(1);
   });
 });
+
+/**
+ * Entities are characters. The parser unescaped only `&nbsp;`, so every other sequence was measured as
+ * its literal length and shown to the owner as evidence: a title of 64 real characters could count 78
+ * and be reported as missing, with `Bella&#8217;s` printed back as the reason.
+ */
+describe("entity decoding", () => {
+  const page = (head: string, body = "") =>
+    extractSiteFacts(`<html><head>${head}</head><body>${body}</body></html>`);
+
+  it("counts a title in characters, not in entity sequences", () => {
+    const real = "Bella’s Kitchen & Bakery — cakes, breads and pastries in Karachi";
+    const encoded = "Bella&#8217;s Kitchen &amp; Bakery &mdash; cakes, breads and pastries in Karachi";
+    const found = page(`<title>${encoded}</title>`);
+    expect(found.title).toBe(real);
+    expect(found.titleLength).toBe(real.length);
+  });
+
+  it("keeps a title inside the window it actually fits in", () => {
+    // 64 real characters, 68 encoded. The title is inside the 15-65 window the audit applies, and only
+    // the encoded count pushed it out and had it reported as missing.
+    const real = "Handmade cakes & breads, baked to order in Karachi and delivered";
+    expect(real.length).toBeLessThanOrEqual(65);
+    const encoded = real.replace("&", "&amp;");
+    expect(encoded.length).toBeGreaterThan(65);
+    const found = page(`<title>${encoded}</title>`);
+    expect(found.titleLength).toBe(real.length);
+  });
+
+  it("returns decoded text as the evidence, not the source", () => {
+    const found = page(
+      `<meta name="description" content="Cakes &amp; breads, baked to order.">`,
+      `<h1>Bella&#8217;s Kitchen</h1><p>We bake &amp; deliver across Karachi.</p>`,
+    );
+    expect(found.metaDescription).toBe("Cakes & breads, baked to order.");
+    expect(found.h1).toEqual(["Bella’s Kitchen"]);
+    expect(found.textSample).toContain("bake & deliver");
+  });
+
+  it("does not turn an escaped tag into an element", () => {
+    const found = facts("Use one &lt;h1&gt; per page, not four.");
+    expect(found.h1).toHaveLength(0);
+    expect(found.textSample).toContain("one <h1> per page");
+    expect(found.wordCount).toBe(7);
+  });
+
+  it("leaves an unknown entity and an impossible code point as written", () => {
+    const found = facts("Ask about our &poundage; plan, &#0; and &#xD800; included.");
+    expect(found.textSample).toContain("&poundage;");
+    expect(found.textSample).toContain("&#0;");
+    expect(found.textSample).toContain("&#xD800;");
+  });
+
+  it("decodes an attributed quote so the evidence reads as the customer wrote it", () => {
+    const html = `<html><body><blockquote>They fixed our kitchen &amp; left it spotless. — Ayesha Khan, owner</blockquote></body></html>`;
+    const found = extractSiteFacts(html);
+    expect(found.attributedQuotes?.[0]).toContain("kitchen & left it spotless");
+  });
+});
